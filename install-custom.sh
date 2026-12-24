@@ -108,6 +108,56 @@ panel_bold() {
     sed -i 's/#363636/#dedede/g' "$dir"/actions/symbolic/*.svg "$dir"/devices/symbolic/*.svg "$dir"/status/symbolic/*.svg
   fi
 
+  # Wi-Fi signal levels: bold/ keeps the inactive arcs at low opacity
+  # (.35/.65/.75), which still looks faint/thin at 16px. Raise them a bit
+  # while keeping the relative order so low signal levels remain readable.
+  local sig
+  for sig in "$dir"/status/symbolic/nm-signal-*-symbolic.svg; do
+    [[ -f "$sig" ]] || continue
+    sed -i -e 's/opacity="\.35"/opacity="__35__"/g' \
+           -e 's/opacity="\.65"/opacity="__65__"/g' \
+           -e 's/opacity="\.75"/opacity="__75__"/g' \
+           -e 's/opacity="__35__"/opacity=".65"/g' \
+           -e 's/opacity="__65__"/opacity=".80"/g' \
+           -e 's/opacity="__75__"/opacity=".90"/g' "$sig"
+  done
+
+  # GNOME Shell picks the exact-size directory (22px on a 1.25x HiDPI
+  # display) before status/symbolic, and upstream bold/status/{16,22,24}
+  # does not ship nm-signal-*.svg at all. Without regenerating these,
+  # Wi-Fi/WLAN icons fall back to the thin normal design while the rest of
+  # the panel is bold. Generate bold versions from the bold symbolic files.
+  local lv suf size tr out
+  for lv in 0 25 50 75 100; do
+    for suf in "" "-secure"; do
+      local bsig="$dir/status/symbolic/nm-signal-${lv}${suf}-symbolic.svg"
+      [[ -f "$bsig" ]] || continue
+      for size in 16 22 24; do
+        case "$size" in
+          16) tr="" ;;
+          22) tr="translate(3,3)" ;;
+          24) tr="translate(4,3.5)" ;;
+        esac
+        out="$dir/status/$size/nm-signal-${lv}${suf}.svg"
+        rm -f "$out"
+        {
+          printf '<svg width="%s" height="%s" version="1.1" xmlns="http://www.w3.org/2000/svg">\n' "$size" "$size"
+          [[ -n "$tr" ]] && printf ' <g transform="%s">\n' "$tr"
+          sed -e '1d' -e '$d' "$bsig"
+          [[ -n "$tr" ]] && printf ' </g>\n'
+          printf '</svg>\n'
+        } > "$out"
+      done
+    done
+  done
+  # nm-signal-00* is a legacy alias for the same "no signal" artwork.
+  for suf in "" "-secure"; do
+    for size in 16 22 24; do
+      rm -f "$dir/status/$size/nm-signal-00${suf}.svg"
+      cp -f "$dir/status/$size/nm-signal-0${suf}.svg" "$dir/status/$size/nm-signal-00${suf}.svg"
+    done
+  done
+
   # Wi-Fi: bold/ has no network-wireless-symbolic.svg; nm-signal-100-symbolic
   # is the same Wi-Fi arcs+dot artwork in bold.
   if [[ -f "$dir/status/symbolic/nm-signal-100-symbolic.svg" ]]; then
