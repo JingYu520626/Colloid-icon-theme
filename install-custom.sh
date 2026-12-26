@@ -188,6 +188,53 @@ panel_bold() {
     cp -f "$dir/actions/symbolic/system-lock-screen-symbolic.svg" "$f"
   done
 
+  # GNOME Shell on HiDPI (1.25x here) looks up 22px (and sometimes 24px)
+  # icons first; numeric directories shadow the bold symbolic versions with
+  # the normal thin files. Regenerate those numeric entries from the bold
+  # symbolic artwork for every icon that upstream provides in bold/, plus
+  # the two devices/symbolic network icons we fixed above.
+  local cat name size tr src out
+  local -a bold_names
+  for cat in actions apps devices status; do
+    bold_names=()
+    for src in "$SCRIPT_DIR/bold/$cat/symbolic"/*.svg; do
+      [[ -f "$src" ]] && bold_names+=("$(basename "$src")")
+    done
+    if [[ "$cat" == devices ]]; then
+      bold_names+=("network-wired-symbolic.svg" "network-wireless-symbolic.svg")
+    fi
+    if [[ "$cat" == actions ]]; then
+      # Upstream ships the bold power button artwork under status/symbolic,
+      # but GNOME Shell resolves system-shutdown-symbolic from actions/*.
+      if [[ -f "$dir/status/symbolic/system-shutdown-symbolic.svg" ]]; then
+        cp -f "$dir/status/symbolic/system-shutdown-symbolic.svg" "$dir/actions/symbolic/system-shutdown-symbolic.svg"
+        bold_names+=("system-shutdown-symbolic.svg")
+      fi
+    fi
+    while IFS= read -r name; do
+      src="$dir/$cat/symbolic/$name"
+      [[ -f "$src" ]] || continue
+      for size in 16 22 24 32; do
+        [[ -d "$dir/$cat/$size" ]] || continue
+        case "$size" in
+          16) tr="" ;;
+          22) tr="translate(3,3)" ;;
+          24) tr="translate(4,3.5)" ;;
+          32) tr="translate(8,8)" ;;
+        esac
+        out="$dir/$cat/$size/$name"
+        rm -f "$out"
+        {
+          printf '<svg width="%s" height="%s" version="1.1" xmlns="http://www.w3.org/2000/svg">\n' "$size" "$size"
+          [[ -n "$tr" ]] && printf ' <g transform="%s">\n' "$tr"
+          sed -e '1s/<svg[^>]*>//' -e '$s#</svg>.*##' "$src"
+          [[ -n "$tr" ]] && printf ' </g>\n'
+          printf '</svg>\n'
+        } > "$out"
+      done
+    done < <(printf '%s\n' "${bold_names[@]:-}" | sort -u)
+  done
+
   if command -v gtk-update-icon-cache >/dev/null 2>&1; then
     gtk-update-icon-cache -f -t "$dir" >/dev/null 2>&1 || true
   fi
